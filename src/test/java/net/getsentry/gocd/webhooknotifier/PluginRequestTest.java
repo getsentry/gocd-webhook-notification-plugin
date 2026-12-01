@@ -8,7 +8,6 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
@@ -38,20 +37,16 @@ public class PluginRequestTest {
         verifyNoInteractions(accessor);
     }
 
-    @Test(expected = UncheckedIOException.class)
-    public void unreadableWebhooksFileFailsInsteadOfFallingBack() throws Exception {
-        GoApplicationAccessor accessor = mock(GoApplicationAccessor.class);
-
-        new PluginRequest(accessor, new File(tmp.getRoot(), "missing").getPath()).getPluginSettings();
-    }
-
     @Test
-    public void withoutAWebhooksFileItUsesStoredSettings() throws Exception {
+    public void withoutAUsableWebhooksFileItUsesStoredSettings() throws Exception {
         GoApplicationAccessor accessor = mock(GoApplicationAccessor.class);
         when(accessor.submit(any(GoApiRequest.class))).thenReturn(
                 DefaultGoApiResponse.success("{\"webhooks\": \"https://stored.example.com\"}"));
+        File blank = tmp.newFile("blank");
+        Files.write(blank.toPath(), " \n".getBytes(StandardCharsets.UTF_8));
+        String missing = new File(tmp.getRoot(), "missing").getPath();
 
-        for (String webhooksFile : new String[] {null, ""}) {
+        for (String webhooksFile : new String[] {null, "", missing, blank.getPath()}) {
             PluginSettings settings = new PluginRequest(accessor, webhooksFile).getPluginSettings();
 
             assertThat(settings.getWebhooks(null), arrayContaining(

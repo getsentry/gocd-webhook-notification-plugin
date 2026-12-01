@@ -21,7 +21,6 @@ import com.thoughtworks.go.plugin.api.request.DefaultGoApiRequest;
 import com.thoughtworks.go.plugin.api.response.GoApiResponse;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -37,7 +36,8 @@ public class PluginRequest {
     /**
      * Names a file whose contents replace the webhooks configured in GoCD's
      * plugin settings, so the list can be deployed with the server rather
-     * than edited by hand in the admin UI.
+     * than edited by hand in the admin UI. If the file is missing, unreadable,
+     * or blank, the plugin settings are used as before.
      */
     public static final String WEBHOOKS_FILE_ENV_VAR = "GOCD_WEBHOOK_NOTIFIER_WEBHOOKS_FILE";
 
@@ -57,11 +57,14 @@ public class PluginRequest {
         if (webhooksFile != null && !webhooksFile.isEmpty()) {
             // Read on every call: a mounted ConfigMap can change underneath us.
             try {
-                return PluginSettings.fromWebhooks(
-                    new String(Files.readAllBytes(Paths.get(webhooksFile)), StandardCharsets.UTF_8));
+                String webhooks = new String(Files.readAllBytes(Paths.get(webhooksFile)), StandardCharsets.UTF_8);
+                if (!webhooks.trim().isEmpty()) {
+                    return PluginSettings.fromWebhooks(webhooks);
+                }
+                System.out.println(WEBHOOKS_FILE_ENV_VAR + "=" + webhooksFile + " is blank; using plugin settings");
             } catch (IOException e) {
-                throw new UncheckedIOException(
-                    "Could not read " + WEBHOOKS_FILE_ENV_VAR + "=" + webhooksFile, e);
+                System.out.println("Could not read " + WEBHOOKS_FILE_ENV_VAR + "=" + webhooksFile
+                    + "; using plugin settings: " + e);
             }
         }
         DefaultGoApiRequest request = new DefaultGoApiRequest(
