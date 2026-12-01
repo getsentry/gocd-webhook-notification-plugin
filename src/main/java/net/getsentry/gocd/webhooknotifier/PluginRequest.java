@@ -20,6 +20,12 @@ import com.thoughtworks.go.plugin.api.GoApplicationAccessor;
 import com.thoughtworks.go.plugin.api.request.DefaultGoApiRequest;
 import com.thoughtworks.go.plugin.api.response.GoApiResponse;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+
 import static net.getsentry.gocd.webhooknotifier.Constants.PLUGIN_IDENTIFIER;
 import static net.getsentry.gocd.webhooknotifier.Constants.PLUGIN_SETTINGS_PROCESSOR_API_VERSION;
 
@@ -28,13 +34,36 @@ import static net.getsentry.gocd.webhooknotifier.Constants.PLUGIN_SETTINGS_PROCE
  * Instances of this class know how to send messages to the GoCD Server.
  */
 public class PluginRequest {
+    /**
+     * Names a file whose contents replace the webhooks configured in GoCD's
+     * plugin settings, so the list can be deployed with the server rather
+     * than edited by hand in the admin UI.
+     */
+    public static final String WEBHOOKS_FILE_ENV_VAR = "GOCD_WEBHOOK_NOTIFIER_WEBHOOKS_FILE";
+
     private final GoApplicationAccessor accessor;
+    private final String webhooksFile;
 
     public PluginRequest(GoApplicationAccessor accessor) {
+        this(accessor, System.getenv(WEBHOOKS_FILE_ENV_VAR));
+    }
+
+    PluginRequest(GoApplicationAccessor accessor, String webhooksFile) {
         this.accessor = accessor;
+        this.webhooksFile = webhooksFile;
     }
 
     public PluginSettings getPluginSettings() throws ServerRequestFailedException {
+        if (webhooksFile != null && !webhooksFile.isEmpty()) {
+            // Read on every call: a mounted ConfigMap can change underneath us.
+            try {
+                return PluginSettings.fromWebhooks(
+                    new String(Files.readAllBytes(Paths.get(webhooksFile)), StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                throw new UncheckedIOException(
+                    "Could not read " + WEBHOOKS_FILE_ENV_VAR + "=" + webhooksFile, e);
+            }
+        }
         DefaultGoApiRequest request = new DefaultGoApiRequest(
             Constants.REQUEST_SERVER_GET_PLUGIN_SETTINGS,
             PLUGIN_SETTINGS_PROCESSOR_API_VERSION,

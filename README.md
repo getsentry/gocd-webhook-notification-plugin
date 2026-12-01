@@ -15,6 +15,12 @@ From there you can enter one or more webhooks seperated by new lines.
 
 ![Plugin Details in GoCD](docs/plugin-settings.png)
 
+To deploy the list with the server instead, write the same newline-separated
+value to a file and set `GOCD_WEBHOOK_NOTIFIER_WEBHOOKS_FILE` on the GoCD
+server to its path. When that's set, the file replaces the webhooks in the
+plugin settings. The plugin reads it for every notification, so an unreadable
+file fails each notification rather than falling back.
+
 ## Development
 
 ### Building the code base
