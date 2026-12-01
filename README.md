@@ -15,6 +15,11 @@ From there you can enter one or more webhooks seperated by new lines.
 
 ![Plugin Details in GoCD](docs/plugin-settings.png)
 
+To deploy the list with the server instead, set the
+`GOCD_WEBHOOK_NOTIFIER_WEBHOOKS` environment variable on the GoCD server to the
+same newline-separated value. When it's set and not blank, it replaces the
+webhooks in the plugin settings.
+
 ## Development
 
 ### Building the code base

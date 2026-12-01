@@ -28,13 +28,29 @@ import static net.getsentry.gocd.webhooknotifier.Constants.PLUGIN_SETTINGS_PROCE
  * Instances of this class know how to send messages to the GoCD Server.
  */
 public class PluginRequest {
+    /**
+     * When set, its value replaces the webhooks configured in GoCD's plugin
+     * settings, so the list can be deployed with the server rather than
+     * edited by hand in the admin UI.
+     */
+    public static final String WEBHOOKS_ENV_VAR = "GOCD_WEBHOOK_NOTIFIER_WEBHOOKS";
+
     private final GoApplicationAccessor accessor;
+    private final String webhooksOverride;
 
     public PluginRequest(GoApplicationAccessor accessor) {
+        this(accessor, System.getenv(WEBHOOKS_ENV_VAR));
+    }
+
+    PluginRequest(GoApplicationAccessor accessor, String webhooksOverride) {
         this.accessor = accessor;
+        this.webhooksOverride = webhooksOverride;
     }
 
     public PluginSettings getPluginSettings() throws ServerRequestFailedException {
+        if (webhooksOverride != null && !webhooksOverride.trim().isEmpty()) {
+            return PluginSettings.fromWebhooks(webhooksOverride);
+        }
         DefaultGoApiRequest request = new DefaultGoApiRequest(
             Constants.REQUEST_SERVER_GET_PLUGIN_SETTINGS,
             PLUGIN_SETTINGS_PROCESSOR_API_VERSION,
