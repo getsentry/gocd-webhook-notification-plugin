@@ -4,10 +4,12 @@ import org.apache.http.Header;
 import org.apache.http.HttpHeaders;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.HttpClient;
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.http.message.BasicHeader;
+import org.apache.http.util.EntityUtils;
 
 import net.getsentry.gocd.webhooknotifier.PluginRequest;
 import net.getsentry.gocd.webhooknotifier.PluginSettings;
@@ -39,6 +41,18 @@ public class Http {
       .registerTypeAdapter(Date.class, new DefaultDateTypeAdapter(DATE_PATTERN))
       .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
       .create();
+
+  // GoCD delivers notifications to this plugin on a single thread, so a request
+  // without timeouts can block every later notification until the kernel gives
+  // up on the connection (~127s for an unanswered SYN). Bound every phase.
+  static final RequestConfig REQUEST_CONFIG = RequestConfig.custom()
+      .setConnectTimeout(5_000)
+      .setSocketTimeout(10_000)
+      .setConnectionRequestTimeout(5_000)
+      .build();
+
+  // Shared across notifications so connections to each receiver are pooled and reused.
+  private static final HttpClient CLIENT = HttpClientBuilder.create().build();
 
   public static void pingWebhooks(PluginRequest pluginRequest, String type, Object originalPayload, HttpClient client)
       throws ServerRequestFailedException {
@@ -78,6 +92,8 @@ public class Http {
         System.out.printf("Sending webhook to %s\n", url.toString());
         HttpResponse response = post(url, responseJsonStr, client, headers.toArray(new Header[0]));
         int statusCode = response.getStatusLine().getStatusCode();
+        // Release the connection back to the pool.
+        EntityUtils.consumeQuietly(response.getEntity());
         httpPostSpan.setData("webhook.status_code", statusCode);
         httpPostSpan.finish();
       } catch (Exception e) {
@@ -93,24 +109,18 @@ public class Http {
 
   public static void pingWebhooks(PluginRequest pluginRequest, String type, Object originalPayload)
       throws ServerRequestFailedException {
-    HttpClient httpClient = HttpClientBuilder.create().build();
-    pingWebhooks(pluginRequest, type, originalPayload, httpClient);
+    pingWebhooks(pluginRequest, type, originalPayload, CLIENT);
   }
 
   protected static HttpResponse post(URL endpoint, String requestBody, HttpClient client, Header... headers)
       throws UnsupportedEncodingException, IOException {
     HttpPost post = new HttpPost(endpoint.toString());
+    post.setConfig(REQUEST_CONFIG);
     post.setEntity(new StringEntity(requestBody));
     post.setHeader("Content-type", "application/json");
     for (Header header : headers) {
       post.setHeader(header);
     }
     return client.execute(post);
-  }
-
-  protected static HttpResponse post(URL endpoint, String requestBody, Header... headers)
-      throws UnsupportedEncodingException, IOException {
-    HttpClient httpClient = HttpClientBuilder.create().build();
-    return post(endpoint, requestBody, httpClient, headers);
   }
 }

@@ -54,6 +54,18 @@ public class HttpTest {
     }
 
     @Test
+    public void testPostSetsTimeouts() throws UnsupportedEncodingException, IOException {
+        HttpClient mockClient = mock(HttpClient.class);
+
+        Http.post(new URL("https://example.com"), "fakeData", mockClient);
+
+        verify(mockClient).execute(argThat((HttpPost request) -> request.getConfig() != null
+                && request.getConfig().getConnectTimeout() == 5_000
+                && request.getConfig().getSocketTimeout() == 10_000
+                && request.getConfig().getConnectionRequestTimeout() == 5_000));
+    }
+
+    @Test
     public void testPingWebhooksFirstInstall() throws IOException, ServerRequestFailedException {
         HttpClient mockClient = mock(HttpClient.class);
         PluginRequest mockPluginRequest = mock(PluginRequest.class);
