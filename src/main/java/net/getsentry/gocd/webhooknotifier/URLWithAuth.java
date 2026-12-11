@@ -1,6 +1,7 @@
 package net.getsentry.gocd.webhooknotifier;
 
 import java.net.URL;
+import java.util.Objects;
 
 /**
  * A pair of URL and audience where the audience is optional.
@@ -10,6 +11,7 @@ public class URLWithAuth {
   private URL url;
   private String audience;
   private String secretValue;
+  private String bearerToken;
 
   public URLWithAuth(String url, String audience, String secretValue) {
     this.url = validateURL(url);
@@ -25,6 +27,12 @@ public class URLWithAuth {
     this(url, null);
   }
 
+  public static URLWithAuth withBearerToken(String url, String bearerToken) {
+    URLWithAuth urlWithAuth = new URLWithAuth(url);
+    urlWithAuth.bearerToken = bearerToken;
+    return urlWithAuth;
+  }
+
   public URL getUrl() {
     return url;
   }
@@ -37,6 +45,10 @@ public class URLWithAuth {
     return secretValue;
   }
 
+  public String getBearerToken() {
+    return bearerToken;
+  }
+
   @Override
   public int hashCode() {
     final int prime = 31;
@@ -44,6 +56,7 @@ public class URLWithAuth {
     result = prime * result + ((url == null) ? 0 : url.hashCode());
     result = prime * result + ((audience == null) ? 0 : audience.hashCode());
     result = prime * result + ((secretValue == null) ? 0 : secretValue.hashCode());
+    result = prime * result + ((bearerToken == null) ? 0 : bearerToken.hashCode());
     return result;
   }
 
@@ -71,7 +84,7 @@ public class URLWithAuth {
         return false;
     } else if (!secretValue.equals(other.secretValue))
       return false;
-    return true;
+    return Objects.equals(bearerToken, other.bearerToken);
   }
 
   private URL validateURL(String url) {

@@ -34,6 +34,9 @@ public class Auth {
     }
 
     protected static String getAuthToken(URLWithAuth urlWithAuth, HttpClient client) {
+        if (urlWithAuth.getBearerToken() != null) {
+            return urlWithAuth.getBearerToken().trim();
+        }
         String audience = urlWithAuth.getAudience();
         if (audience == null) {
             return null;
