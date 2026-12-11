@@ -109,6 +109,26 @@ public class PluginSettingsTest {
         }
 
         @Test
+        public void shouldDeserializeFromJSONWithBearerToken() throws Exception {
+                when(mockClient.accessSecretVersion(any(String.class)))
+                                .thenReturn(AccessSecretVersionResponse.newBuilder()
+                                                .setPayload(SecretPayload.newBuilder()
+                                                                .setData(ByteString.copyFromUtf8("supertoken")))
+                                                .build());
+
+                PluginSettings pluginSettings = PluginSettings.fromJSON("{" +
+                                "\"webhooks\": \"https://api.example.com,bearer:gcp-secret:projects/123/secrets/token1\""
+                                +
+                                "}");
+
+                assertThat(
+                                "WebHooks",
+                                pluginSettings.getWebhooks(mockClient),
+                                arrayContainingInAnyOrder(
+                                                URLWithAuth.withBearerToken("https://api.example.com", "supertoken")));
+        }
+
+        @Test
         public void shouldFailGracefullyIfSecretManagerFails() throws Exception {
                 when(mockClient.accessSecretVersion(any(String.class)))
                                 .thenThrow(new RuntimeException("Failed to fetch secret"));

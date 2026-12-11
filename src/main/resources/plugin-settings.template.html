@@ -24,6 +24,7 @@ TODO: change this to your needs
     URL for the webhook to be called and optionally a means of authentication with a comma separating the two values (and non comma if no auth is provided).
     The current options for auth are are an audience for general GCP auth and a reference to a secret in GCP secret manager to be used to generate an hmac signature.
     The latter should be prefixed with "gcp-secret:".
+    To send the secret as a bearer token instead, prefix it with "bearer:gcp-secret:".
     (NOTE: each entry should be on a separate line)
   </label>
   <textarea type="text" ng-model="webhooks" ng-required="true"></textarea>

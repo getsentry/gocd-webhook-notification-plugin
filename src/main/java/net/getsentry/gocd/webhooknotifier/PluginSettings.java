@@ -29,6 +29,7 @@ import com.google.cloud.secretmanager.v1.SecretManagerServiceClient;
 // Implement any settings that your plugin needs
 public class PluginSettings {
     private static final ConcurrentHashMap<String, String> secretCache = new ConcurrentHashMap<>();
+    private static final String BEARER_PREFIX = "bearer:";
     private static final Gson GSON = new GsonBuilder().
             excludeFieldsWithoutExposeAnnotation().
             create();
@@ -50,11 +51,19 @@ public class PluginSettings {
                 try {
                     String[] parts = line.split(",");
                     if (parts.length == 2) {
-                        if (isGCPSecret(parts[1].trim())) {
+                        String auth = parts[1].trim();
+                        boolean asBearerToken = auth.startsWith(BEARER_PREFIX);
+                        if (asBearerToken) {
+                            auth = auth.substring(BEARER_PREFIX.length());
+                        }
+                        if (isGCPSecret(auth)) {
                             if (client == null) {
                                 throw new Exception("SecretManagerServiceClient is null");
                             }
-                            urlWithAuths.add(new URLWithAuth(parts[0].trim(), null, getSecretValue(client, parts[1].trim())));
+                            String secret = getSecretValue(client, auth);
+                            urlWithAuths.add(asBearerToken
+                                    ? URLWithAuth.withBearerToken(parts[0].trim(), secret)
+                                    : new URLWithAuth(parts[0].trim(), null, secret));
                         } else {
                             urlWithAuths.add(new URLWithAuth(parts[0].trim(), parts[1].trim()));
                         }
