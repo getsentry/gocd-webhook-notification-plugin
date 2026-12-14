@@ -21,25 +21,25 @@ import org.skyscreamer.jsonassert.JSONAssert;
 
 public class AgentStatusRequestTest {
 
+    // The body GoCD sends for an agent-status notification (API 4.0): the
+    // agent's fields sit at the top level.
+    private static final String GOCD_BODY = "{\n" +
+            "  \"uuid\": \"uuid\",\n" +
+            "  \"host_name\": \"hostname\",\n" +
+            "  \"is_elastic\": true,\n" +
+            "  \"ip_address\": \"1.1.1.1\",\n" +
+            "  \"operating_system\": \"windows 2008\",\n" +
+            "  \"free_space\": \"100 bytes\",\n" +
+            "  \"agent_config_state\": \"enabled\",\n" +
+            "  \"agent_state\": \"idle\",\n" +
+            "  \"build_state\": \"idle\",\n" +
+            "  \"transition_time\": \"2016-04-06T12:50:03.317+0000\"\n" +
+            "}";
+
     @Test
     public void shouldDeserializeFromJSONWithoutLoosingAnyData() throws Exception {
-        String json = "{\n" +
-                "  \"agent\": {\n" +
-                "    \"uuid\": \"uuid\",\n" +
-                "    \"host_name\": \"hostname\",\n" +
-                "    \"is_elastic\": true,\n" +
-                "    \"ip_address\": \"1.1.1.1\",\n" +
-                "    \"operating_system\": \"windows 2008\",\n" +
-                "    \"free_space\": \"100 bytes\",\n" +
-                "    \"agent_config_state\": \"enabled\",\n" +
-                "    \"agent_state\": \"idle\",\n" +
-                "    \"build_state\": \"idle\",\n" +
-                "    \"transition_time\": \"2016-04-06T12:50:03.317+0000\"\n" +
-                "  }\n" +
-                "}";
-
-        AgentStatusRequest request = AgentStatusRequest.fromJSON(json);
+        AgentStatusRequest request = AgentStatusRequest.fromJSON(GOCD_BODY);
         String serializedAgain = AgentStatusRequest.GSON.toJson(request);
-        JSONAssert.assertEquals(json, serializedAgain, true);
+        JSONAssert.assertEquals(GOCD_BODY, serializedAgain, true);
     }
 }
