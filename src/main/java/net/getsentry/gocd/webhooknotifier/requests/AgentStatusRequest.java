@@ -35,7 +35,40 @@ public class AgentStatusRequest {
             .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
             .create();
 
-    public Agent agent;
+    // GoCD's agent-status request body (notification API 3.0, which this plugin
+    // negotiates, and 4.0 alike) has the agent's
+    // fields at the top level, not under an "agent" key: see GoCD's
+    // AgentNotificationDTO. Reading them from "agent" left every field null, so
+    // agent events reached the webhooks as "data": {}.
+    @SerializedName("uuid")
+    private String uuid;
+
+    @SerializedName("host_name")
+    private String hostName;
+
+    @SerializedName("is_elastic")
+    private boolean isElastic;
+
+    @SerializedName("ip_address")
+    private String ipAddress;
+
+    @SerializedName("operating_system")
+    private String operatingSystem;
+
+    @SerializedName("free_space")
+    private String freeSpace;
+
+    @SerializedName("agent_config_state")
+    private String configState;
+
+    @SerializedName("transition_time")
+    private String transitionTime;
+
+    @SerializedName("build_state")
+    private String buildState;
+
+    @SerializedName("agent_state")
+    private String agentState;
 
     public static AgentStatusRequest fromJSON(String json) {
         return GSON.fromJson(json, AgentStatusRequest.class);
@@ -43,37 +76,5 @@ public class AgentStatusRequest {
 
     public RequestExecutor executor(PluginRequest pluginRequest) {
         return new AgentStatusRequestExecutor(this, pluginRequest);
-    }
-
-    public static class Agent {
-        @SerializedName("uuid")
-        private String uuid;
-
-        @SerializedName("host_name")
-        private String hostName;
-
-        @SerializedName("is_elastic")
-        private boolean isElastic;
-
-        @SerializedName("ip_address")
-        private String ipAddress;
-
-        @SerializedName("operating_system")
-        private String operatingSystem;
-
-        @SerializedName("free_space")
-        private String freeSpace;
-
-        @SerializedName("agent_config_state")
-        private String configState;
-
-        @SerializedName("transition_time")
-        private String transitionTime;
-
-        @SerializedName("build_state")
-        private String buildState;
-
-        @SerializedName("agent_state")
-        private String agentState;
     }
 }
