@@ -35,7 +35,8 @@ public class AgentStatusRequest {
             .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
             .create();
 
-    // GoCD's agent-status request body (notification API 4.0) has the agent's
+    // GoCD's agent-status request body (notification API 3.0, which this plugin
+    // negotiates, and 4.0 alike) has the agent's
     // fields at the top level, not under an "agent" key: see GoCD's
     // AgentNotificationDTO. Reading them from "agent" left every field null, so
     // agent events reached the webhooks as "data": {}.
