@@ -20,11 +20,18 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
 import com.google.gson.FieldNamingPolicy;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
@@ -42,9 +49,9 @@ public class Http {
       .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
       .create();
 
-  // GoCD delivers notifications to this plugin on a single thread, so a request
-  // without timeouts can block every later notification until the kernel gives
-  // up on the connection (~127s for an unanswered SYN). Bound every phase.
+  // A request without timeouts can block every later notification to the same
+  // receiver until the kernel gives up on the connection (~127s for an
+  // unanswered SYN). Bound every phase.
   static final RequestConfig REQUEST_CONFIG = RequestConfig.custom()
       .setConnectTimeout(5_000)
       .setSocketTimeout(10_000)
@@ -53,6 +60,17 @@ public class Http {
 
   // Shared across notifications so connections to each receiver are pooled and reused.
   private static final HttpClient CLIENT = HttpClientBuilder.create().build();
+
+  // GoCD delivers notifications on a single thread and drops any that wait too long, so each receiver
+  // gets its own queue: a slow one can't delay the others. One thread per queue keeps events in order.
+  private static final int MAX_QUEUED_PER_RECEIVER = 10_000;
+  private static final ConcurrentHashMap<String, ExecutorService> RECEIVER_QUEUES = new ConcurrentHashMap<>();
+
+  private static ExecutorService receiverQueue(URL url) {
+    return RECEIVER_QUEUES.computeIfAbsent(url.toString(), key -> new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
+        new LinkedBlockingQueue<>(MAX_QUEUED_PER_RECEIVER),
+        new ThreadFactoryBuilder().setDaemon(true).setNameFormat("webhook-" + url.getHost() + "-%d").build()));
+  }
 
   public static void pingWebhooks(PluginRequest pluginRequest, String type, Object originalPayload, HttpClient client)
       throws ServerRequestFailedException {
@@ -68,43 +86,51 @@ public class Http {
       return;
     }
 
-    URLWithAuth[] urlWithAuths = ps.getWebhooks();
-    ISpan webhooksSpan = Sentry.startTransaction("webhook.notification", type);
-    
-    for (URLWithAuth urlWithAuth : urlWithAuths) {
-      ISpan httpPostSpan = null;
+    for (URLWithAuth urlWithAuth : ps.getWebhooks()) {
+      URL url = urlWithAuth.getUrl();
+      if (url == null) {
+        continue;
+      }
       try {
-        List<Header> headers = new ArrayList<Header>();
-        URL url = urlWithAuth.getUrl();
-        if (url == null) {
-          continue;
-        }
-        String authToken = Auth.getAuthToken(urlWithAuth, client);
-        if (authToken != null) {
-          headers.add(new BasicHeader(HttpHeaders.AUTHORIZATION, "Bearer " + authToken));
-        }
-        if (urlWithAuth.getSecretValue() != null) {
-          headers.add(new BasicHeader("x-gocd-signature", Auth.createSignature(responseJsonStr, urlWithAuth.getSecretValue())));
-        }
-
-        httpPostSpan = webhooksSpan.startChild("http.post");
-        httpPostSpan.setData("webhook.url", url.toString());
-        System.out.printf("Sending webhook to %s\n", url.toString());
-        HttpResponse response = post(url, responseJsonStr, client, headers.toArray(new Header[0]));
-        int statusCode = response.getStatusLine().getStatusCode();
-        // Release the connection back to the pool.
-        EntityUtils.consumeQuietly(response.getEntity());
-        httpPostSpan.setData("webhook.status_code", statusCode);
-        httpPostSpan.finish();
-      } catch (Exception e) {
-        System.out.printf("    😺 failed to post request to %s with audience %s: %s\n", urlWithAuth.getUrl(), urlWithAuth.getAudience(), e.getMessage());
+        receiverQueue(url).execute(() -> pingWebhook(urlWithAuth, type, responseJsonStr, client));
+      } catch (RejectedExecutionException e) {
+        System.out.printf("Dropped webhook to %s: %d already queued\n", url, MAX_QUEUED_PER_RECEIVER);
         Sentry.captureException(e);
-        if (httpPostSpan != null) {
-          httpPostSpan.finish();
-        }
       }
     }
-    webhooksSpan.finish();
+  }
+
+  private static void pingWebhook(URLWithAuth urlWithAuth, String type, String body, HttpClient client) {
+    URL url = urlWithAuth.getUrl();
+    ISpan webhookSpan = Sentry.startTransaction("webhook.notification", type);
+    ISpan httpPostSpan = null;
+    try {
+      List<Header> headers = new ArrayList<Header>();
+      String authToken = Auth.getAuthToken(urlWithAuth, client);
+      if (authToken != null) {
+        headers.add(new BasicHeader(HttpHeaders.AUTHORIZATION, "Bearer " + authToken));
+      }
+      if (urlWithAuth.getSecretValue() != null) {
+        headers.add(new BasicHeader("x-gocd-signature", Auth.createSignature(body, urlWithAuth.getSecretValue())));
+      }
+
+      httpPostSpan = webhookSpan.startChild("http.post");
+      httpPostSpan.setData("webhook.url", url.toString());
+      System.out.printf("Sending webhook to %s\n", url.toString());
+      HttpResponse response = post(url, body, client, headers.toArray(new Header[0]));
+      int statusCode = response.getStatusLine().getStatusCode();
+      // Release the connection back to the pool.
+      EntityUtils.consumeQuietly(response.getEntity());
+      httpPostSpan.setData("webhook.status_code", statusCode);
+    } catch (Exception e) {
+      System.out.printf("    😺 failed to post request to %s with audience %s: %s\n", url, urlWithAuth.getAudience(), e.getMessage());
+      Sentry.captureException(e);
+    } finally {
+      if (httpPostSpan != null) {
+        httpPostSpan.finish();
+      }
+      webhookSpan.finish();
+    }
   }
 
   public static void pingWebhooks(PluginRequest pluginRequest, String type, Object originalPayload)
