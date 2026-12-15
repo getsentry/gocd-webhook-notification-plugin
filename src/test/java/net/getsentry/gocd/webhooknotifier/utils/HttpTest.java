@@ -27,7 +27,11 @@ import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URL;
 import java.text.ParseException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.TimeZone;
+import java.util.concurrent.CountDownLatch;
 
 public class HttpTest {
 
@@ -97,7 +101,7 @@ public class HttpTest {
 
         Http.pingWebhooks(mockPluginRequest, "stage", "fakeData", mockClient);
 
-        verify(mockClient).execute(argThat((request) -> {
+        verify(mockClient, timeout(5_000)).execute(argThat((request) -> {
             if (request instanceof HttpGet) {
                 HttpGet getRequest = (HttpGet) request;
                 try {
@@ -108,7 +112,7 @@ public class HttpTest {
             }
             return false;
         }));
-        verify(mockClient).execute(argThat(request -> {
+        verify(mockClient, timeout(5_000)).execute(argThat(request -> {
             if (request instanceof HttpPost) {
                 HttpPost postRequest = (HttpPost) request;
                 try {
@@ -307,7 +311,7 @@ public class HttpTest {
 
         Http.pingWebhooks(mockPluginRequest, "stage", stageStatusRequest, mockClient);
 
-        verify(mockClient).execute(argThat((HttpPost request) -> {
+        verify(mockClient, timeout(5_000)).execute(argThat((HttpPost request) -> {
             try {
                 // Ensure the request is to the correct URL and the content formats the date correctly
                 String content = EntityUtils.toString(request.getEntity());
@@ -329,7 +333,7 @@ public class HttpTest {
 
         Http.pingWebhooks(mockPluginRequest, "stage", "fakeData", mockClient);
 
-        verify(mockClient, times(2)).execute(argThat((HttpPost request) -> {
+        verify(mockClient, timeout(5_000).times(2)).execute(argThat((HttpPost request) -> {
             try {
                 return request.getURI().toString().equals("https://example.com")
                         || request.getURI().toString().equals("https://example2.com");
@@ -350,7 +354,7 @@ public class HttpTest {
 
         Http.pingWebhooks(mockPluginRequest, "stage", "fakeData", mockClient);
 
-        verify(mockClient).execute(any());
+        verify(mockClient, timeout(5_000)).execute(any());
     }
 
     @Test
@@ -364,7 +368,7 @@ public class HttpTest {
 
         Http.pingWebhooks(mockPluginRequest, "stage", "fakeData", mockClient);
 
-        verify(mockClient).execute(argThat((HttpPost request) -> {
+        verify(mockClient, timeout(5_000)).execute(argThat((HttpPost request) -> {
             try {
                 return request.getURI().toString().equals("https://example.com")
                         && request.getHeaders("x-gocd-signature")[0].getValue()
@@ -373,5 +377,41 @@ public class HttpTest {
                 return false;
             }
         }));
+    }
+
+    @Test(timeout = 10_000)
+    public void testSlowReceiverDoesNotDelayOthers() throws Exception {
+        HttpClient mockClient = mock(HttpClient.class);
+        PluginRequest mockPluginRequest = mock(PluginRequest.class);
+        PluginSettings mockPluginSettings = mock(PluginSettings.class);
+        when(mockPluginSettings.getWebhooks()).thenReturn(
+                new URLWithAuth[] { new URLWithAuth("https://slow.example.com"), new URLWithAuth("https://fast.example.com") });
+        when(mockPluginRequest.getPluginSettings()).thenReturn(mockPluginSettings);
+
+        CountDownLatch releaseSlow = new CountDownLatch(1);
+        CountDownLatch fastDone = new CountDownLatch(3);
+        List<String> fastBodies = Collections.synchronizedList(new ArrayList<>());
+        when(mockClient.execute(any(HttpPost.class))).thenAnswer(invocation -> {
+            HttpPost post = invocation.getArgument(0);
+            if (post.getURI().getHost().equals("slow.example.com")) {
+                releaseSlow.await();
+            } else {
+                fastBodies.add(EntityUtils.toString(post.getEntity()));
+                fastDone.countDown();
+            }
+            return null;
+        });
+
+        try {
+            for (String event : new String[] { "first", "second", "third" }) {
+                Http.pingWebhooks(mockPluginRequest, "stage", event, mockClient);
+            }
+
+            // The fast receiver gets every event, in order, while the slow one is still stuck on its first.
+            fastDone.await();
+            assertThat(fastBodies, contains(containsString("first"), containsString("second"), containsString("third")));
+        } finally {
+            releaseSlow.countDown();
+        }
     }
 }
