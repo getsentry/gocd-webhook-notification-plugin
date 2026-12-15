@@ -61,8 +61,6 @@ public class Http {
   // Shared across notifications so connections to each receiver are pooled and reused.
   private static final HttpClient CLIENT = HttpClientBuilder.create().build();
 
-  // GoCD delivers notifications on a single thread and drops any that wait too long, so each receiver
-  // gets its own queue: a slow one can't delay the others. One thread per queue keeps events in order.
   private static final int MAX_QUEUED_PER_RECEIVER = 10_000;
   private static final ConcurrentHashMap<String, ExecutorService> RECEIVER_QUEUES = new ConcurrentHashMap<>();
 
