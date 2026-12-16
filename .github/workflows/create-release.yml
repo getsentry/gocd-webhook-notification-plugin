@@ -34,6 +34,6 @@ jobs:
       - run: mise run test
       - run: mise run build -- -Pversion="$VERSION"
       - name: "Create release"
-        run: gh release create --title "$VERSION" --generate-notes -- "$VERSION" "build/libs/getsentry-webhook-notifier-$VERSION.jar"
+        run: gh release create --title "$VERSION" --target "$GITHUB_SHA" --generate-notes -- "$VERSION" "build/libs/getsentry-webhook-notifier-$VERSION.jar"
         env:
           GH_TOKEN: ${{ github.token }}
