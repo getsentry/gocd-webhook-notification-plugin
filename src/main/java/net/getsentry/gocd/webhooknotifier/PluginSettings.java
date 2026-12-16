@@ -42,6 +42,12 @@ public class PluginSettings {
         return GSON.fromJson(json, PluginSettings.class);
     }
 
+    public static PluginSettings fromWebhooks(String webhooks) {
+        PluginSettings settings = new PluginSettings();
+        settings.webhooksValue = webhooks;
+        return settings;
+    }
+
     public URLWithAuth[] getWebhooks(SecretManagerServiceClient client) {
         ArrayList<URLWithAuth> urlWithAuths = new ArrayList<>();
         String[] lines = webhooksValue.split("\n");
