@@ -1,0 +1,19 @@
+min_version = "2026.12.5"
+
+[settings]
+minimum_release_age = "7d"
+
+[tools]
+gradle = "8.13.0"
+java = "temurin-21.0.6+7.0.LTS"
+
+[tasks.setup]
+description = "Install the pinned tools"
+
+[tasks.test]
+description = "Run the unit tests"
+run = ["gradle test"]
+
+[tasks.build]
+description = "Build the plugin jar into build/libs/"
+run = ["gradle assemble"]

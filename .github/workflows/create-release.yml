@@ -4,8 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to release (v1.0.0)
+        description: Version to release (1.0.0)
         required: true
+
+permissions: {}
 
 jobs:
   release:
@@ -13,36 +15,25 @@ jobs:
 
     runs-on: "ubuntu-latest"
 
+    permissions:
+      contents: write
+
+    env:
+      VERSION: ${{ github.event.inputs.version }}
+
     steps:
-      - uses: actions/checkout@v3
-      - uses: gradle/gradle-build-action@v2
-      - run: gradle clean test
-      - run: gradle clean assemble -Dorg.gradle.project.version="${{ github.event.inputs.version }}"
-      - name: "Create release"
-        uses: "actions/github-script@v6"
-        env:
-          VERSION: ${{ github.event.inputs.version }}
+      - name: "Check version is MAJOR.MINOR.PATCH[-PRERELEASE]"
+        run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]'
+      - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
         with:
-          script: |
-            const fs = require('fs');
-            try {
-              const filename = `getsentry-webhook-notifier-${process.env.VERSION}.jar`
-              const release = await github.rest.repos.createRelease({
-                draft: false,
-                generate_release_notes: true,
-                name: process.env.VERSION,
-                owner: context.repo.owner,
-                prerelease: false,
-                repo: context.repo.repo,
-                tag_name: process.env.VERSION,
-              });
-              await github.rest.repos.uploadReleaseAsset({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                release_id: release.data.id,
-                name: filename,
-                data: await fs.readFileSync(`build/libs/${filename}`),
-              });
-            } catch (error) {
-              core.setFailed(error.message);
-            }
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.5
+          cache: false
+      - run: mise run test
+      - run: mise run build -- -Pversion="$VERSION"
+      - name: "Create release"
+        run: gh release create --title "$VERSION" --target "$GITHUB_SHA" --generate-notes -- "$VERSION" "build/libs/getsentry-webhook-notifier-$VERSION.jar"
+        env:
+          GH_TOKEN: ${{ github.token }}

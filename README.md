@@ -17,13 +17,16 @@ From there you can enter one or more webhooks seperated by new lines.
 
 ## Development
 
+`mise.toml` pins Java and Gradle, and `mise.lock` records their checksums.
+Run `mise run setup` to install them.
+
 ### Building the code base
 
-To build the jar, run `gradle clean assemble`
+To build the jar into `build/libs/`, run `mise run build`.
 
 ### Tests
 
-`gradle clean test`
+`mise run test`
 
 ### Release
 
